@@ -102,7 +102,7 @@ If a JSON schema changes, increment `schema_version` and keep the old tag availa
 | Item | Value |
 | --- | --- |
 | License | [MIT](LICENSE) |
-| Canonical data tag | `v1.0.0` or later |
+| Canonical data tag | Latest tagged release |
 
 ## Commercial support
 
