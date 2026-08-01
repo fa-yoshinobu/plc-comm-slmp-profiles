@@ -23,7 +23,7 @@ This is a generated human-readable view of the canonical result JSON.
 | type_name | type_name |  | text=MXR300-32; end=0000 |
 | direct_read_word | read_word | D0 | end=0000 |
 | direct_read_bit | read_bit | M0 | end=0000 |
-| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000 |
+| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; readback=unverified (legacy end-code-only evidence) |
 | direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000 |
 | monitor_execute | monitor_execute | D1000 | ends=0000,0000 |
 | block_read | block_read |  | end=0000 |

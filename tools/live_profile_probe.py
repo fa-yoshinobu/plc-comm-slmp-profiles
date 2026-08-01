@@ -94,6 +94,9 @@ class Profile:
 class Response:
     end_code: int
     data: bytes
+    frame: str
+    serial: int | None
+    route_hex: str
 
 
 def parse_u16_hex(value: str) -> int:
@@ -283,14 +286,7 @@ def request_frame(
     if frame == "3E":
         return b"\x50\x00" + target + len(body).to_bytes(2, "little") + body
     if frame == "4E":
-        return (
-            b"\x54\x00"
-            + (serial & 0xFFFF).to_bytes(2, "little")
-            + b"\x00\x00"
-            + target
-            + len(body).to_bytes(2, "little")
-            + body
-        )
+        return b"\x54\x00" + (serial & 0xFFFF).to_bytes(2, "little") + b"\x00\x00" + target + len(body).to_bytes(2, "little") + body
     raise ValueError(f"unsupported frame: {profile.frame}")
 
 
@@ -307,21 +303,44 @@ def recv_exact(sock: socket.socket, size: int) -> bytes:
 def send_request(sock: socket.socket, profile: Profile, frame: bytes) -> Response:
     note(f"request sent ({len(frame)} bytes); waiting for response (timeout {sock.gettimeout()}s)")
     sock.sendall(frame)
-    if profile.frame.strip().upper() == "3E":
+    frame_name = profile.frame.strip().upper()
+    if frame_name == "3E":
         head = recv_exact(sock, 9)
         if head[:2] != b"\xd0\x00":
+            sock.close()
             raise ValueError(f"unexpected 3E response subheader: {head[:2].hex()}")
+        if head[2:7] != frame[2:7]:
+            sock.close()
+            raise ValueError(f"3E response route mismatch: expected {frame[2:7].hex()}, received {head[2:7].hex()}")
         length = int.from_bytes(head[7:9], "little")
         payload = recv_exact(sock, length)
+        serial: int | None = None
+        route = head[2:7]
     else:
         head = recv_exact(sock, 13)
         if head[:2] != b"\xd4\x00":
+            sock.close()
             raise ValueError(f"unexpected 4E response subheader: {head[:2].hex()}")
+        if head[2:4] != frame[2:4]:
+            sock.close()
+            raise ValueError(f"4E response serial mismatch: expected {frame[2:4].hex()}, received {head[2:4].hex()}")
+        if head[6:11] != frame[6:11]:
+            sock.close()
+            raise ValueError(f"4E response route mismatch: expected {frame[6:11].hex()}, received {head[6:11].hex()}")
         length = int.from_bytes(head[11:13], "little")
         payload = recv_exact(sock, length)
+        serial = int.from_bytes(head[2:4], "little")
+        route = head[6:11]
     if len(payload) < 2:
+        sock.close()
         raise ValueError("response payload too short")
-    return Response(end_code=int.from_bytes(payload[:2], "little"), data=payload[2:])
+    return Response(
+        end_code=int.from_bytes(payload[:2], "little"),
+        data=payload[2:],
+        frame=frame_name,
+        serial=serial,
+        route_hex=route.hex(),
+    )
 
 
 def note(message: str) -> None:
@@ -346,10 +365,25 @@ def extended_device_payload(profile: Profile, device: str, points: int, data: by
     return encode_extended_device_spec(profile, device) + points.to_bytes(2, "little") + data
 
 
-def emit(result: dict[str, Any]) -> None:
+def response_identity(response: Response) -> dict[str, Any]:
+    """Return the validated response fields needed to audit request association."""
+
+    return {
+        "frame": response.frame,
+        "serial": response.serial,
+        "route_hex": response.route_hex,
+    }
+
+
+def emit(result: dict[str, Any], *, responses: tuple[Response, ...] = ()) -> None:
     # Keep the one-line JSON contract writable on Windows consoles using a
     # legacy code page such as CP932. Consumers still recover the original
     # Unicode value when they parse the JSON escape sequence.
+    if responses:
+        result = {
+            **result,
+            "response_associations": [response_identity(response) for response in responses],
+        }
     print(json.dumps(result, ensure_ascii=True, sort_keys=True))
 
 
@@ -501,7 +535,7 @@ def run_read_random_ext(args: argparse.Namespace) -> None:
         "end_code": f"{response.end_code:04X}",
         "data_bytes": len(response.data),
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_read_random(args: argparse.Namespace) -> None:
@@ -532,7 +566,7 @@ def run_read_random(args: argparse.Namespace) -> None:
         "end_code": f"{response.end_code:04X}",
         "data_bytes": len(response.data),
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_write_random_words(args: argparse.Namespace) -> None:
@@ -570,7 +604,7 @@ def run_write_random_words(args: argparse.Namespace) -> None:
         "dword_value": int(args.dword_value),
         "end_code": f"{response.end_code:04X}",
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_write_random_words_ext(args: argparse.Namespace) -> None:
@@ -608,7 +642,7 @@ def run_write_random_words_ext(args: argparse.Namespace) -> None:
         "dword_value": int(args.dword_value),
         "end_code": f"{response.end_code:04X}",
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_write_random_bits_ext(args: argparse.Namespace) -> None:
@@ -653,7 +687,7 @@ def run_write_random_bits_ext(args: argparse.Namespace) -> None:
     }
     if reset_response is not None:
         result["reset_end"] = f"{reset_response.end_code:04X}"
-    emit(result)
+    emit(result, responses=(response,) + ((reset_response,) if reset_response is not None else ()))
 
 
 def run_write_random_bits(args: argparse.Namespace) -> None:
@@ -698,7 +732,7 @@ def run_write_random_bits(args: argparse.Namespace) -> None:
     }
     if reset_response is not None:
         result["reset_end"] = f"{reset_response.end_code:04X}"
-    emit(result)
+    emit(result, responses=(response,) + ((reset_response,) if reset_response is not None else ()))
 
 
 def run_register_monitor_ext(args: argparse.Namespace) -> None:
@@ -729,7 +763,7 @@ def run_register_monitor_ext(args: argparse.Namespace) -> None:
         "end_code": f"{response.end_code:04X}",
         "data_bytes": len(response.data),
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_register_monitor(args: argparse.Namespace) -> None:
@@ -760,7 +794,7 @@ def run_register_monitor(args: argparse.Namespace) -> None:
         "end_code": f"{response.end_code:04X}",
         "data_bytes": len(response.data),
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_monitor(args: argparse.Namespace) -> None:
@@ -808,7 +842,10 @@ def run_monitor(args: argparse.Namespace) -> None:
     if monitor_response is not None:
         result["monitor_end"] = f"{monitor_response.end_code:04X}"
         result["monitor_data_bytes"] = len(monitor_response.data)
-    emit(result)
+    emit(
+        result,
+        responses=(register_response,) + ((monitor_response,) if monitor_response is not None else ()),
+    )
 
 
 def run_read_block(args: argparse.Namespace) -> None:
@@ -843,7 +880,7 @@ def run_read_block(args: argparse.Namespace) -> None:
         "end_code": f"{response.end_code:04X}",
         "data_bytes": len(response.data),
     }
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_write_block(args: argparse.Namespace) -> None:
@@ -908,7 +945,7 @@ def run_write_block(args: argparse.Namespace) -> None:
     }
     if reset_response is not None:
         result["reset_end"] = f"{reset_response.end_code:04X}"
-    emit(result)
+    emit(result, responses=(response,) + ((reset_response,) if reset_response is not None else ()))
 
 
 def run_read(args: argparse.Namespace, *, bit: bool) -> None:
@@ -937,7 +974,7 @@ def run_read(args: argparse.Namespace, *, bit: bool) -> None:
     }
     if response.end_code == 0:
         result["values"] = unpack_bits(response.data, args.points) if bit else unpack_words(response.data, args.points)
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_read_ext(args: argparse.Namespace, *, bit: bool) -> None:
@@ -967,7 +1004,7 @@ def run_read_ext(args: argparse.Namespace, *, bit: bool) -> None:
     }
     if response.end_code == 0:
         result["values"] = unpack_bits(response.data, args.points) if bit else unpack_words(response.data, args.points)
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def run_write(args: argparse.Namespace, *, bit: bool) -> None:
@@ -1056,7 +1093,12 @@ def run_write(args: argparse.Namespace, *, bit: bool) -> None:
             result["final_count"] = len(final_values)
             if len(final_values) == 1:
                 result["final_value"] = final_values[0]
-    emit(result)
+    responses = (write_response, read_response)
+    if reset_response is not None:
+        responses += (reset_response,)
+    if final_response is not None:
+        responses += (final_response,)
+    emit(result, responses=responses)
 
 
 def run_type_name(args: argparse.Namespace) -> None:
@@ -1082,7 +1124,7 @@ def run_type_name(args: argparse.Namespace) -> None:
     }
     if response.end_code == 0:
         result.update(type_name_fields(response.data))
-    emit(result)
+    emit(result, responses=(response,))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1090,12 +1132,35 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default="192.168.250.100")
     parser.add_argument("--port", type=int, default=1025)
     parser.add_argument("--profile", required=True)
-    parser.add_argument("--frame", choices=["3E", "4E"], help="Temporarily override the profile frame for probing.")
-    parser.add_argument("--compat", help="Temporarily override the profile compatibility/device encoding mode.")
-    parser.add_argument("--word-subcommand", type=parse_u16_hex, help="Temporarily override the word subcommand.")
-    parser.add_argument("--bit-subcommand", type=parse_u16_hex, help="Temporarily override the bit subcommand.")
-    parser.add_argument("--ext-word-subcommand", type=parse_u16_hex, help="Temporarily override the extended word subcommand.")
-    parser.add_argument("--ext-bit-subcommand", type=parse_u16_hex, help="Temporarily override the extended bit subcommand.")
+    parser.add_argument(
+        "--frame",
+        choices=["3E", "4E"],
+        help="Temporarily override the profile frame for probing.",
+    )
+    parser.add_argument(
+        "--compat",
+        help="Temporarily override the profile compatibility/device encoding mode.",
+    )
+    parser.add_argument(
+        "--word-subcommand",
+        type=parse_u16_hex,
+        help="Temporarily override the word subcommand.",
+    )
+    parser.add_argument(
+        "--bit-subcommand",
+        type=parse_u16_hex,
+        help="Temporarily override the bit subcommand.",
+    )
+    parser.add_argument(
+        "--ext-word-subcommand",
+        type=parse_u16_hex,
+        help="Temporarily override the extended word subcommand.",
+    )
+    parser.add_argument(
+        "--ext-bit-subcommand",
+        type=parse_u16_hex,
+        help="Temporarily override the extended bit subcommand.",
+    )
     parser.add_argument("--timeout", type=float, default=5.0)
     parser.add_argument("--network", type=lambda value: int(value, 0), default=0x00)
     parser.add_argument("--station", type=lambda value: int(value, 0), default=0xFF)
@@ -1122,7 +1187,11 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--points", type=int, default=1)
         sub.add_argument("--value", type=int, required=True)
         if bit:
-            sub.add_argument("--reset", action="store_true", help="Reset the tested bit OFF and read it back.")
+            sub.add_argument(
+                "--reset",
+                action="store_true",
+                help="Reset the tested bit OFF and read it back.",
+            )
         sub.set_defaults(func=lambda args, bit=bit: run_write(args, bit=bit))
 
     sub = subparsers.add_parser("read-random")
@@ -1145,7 +1214,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--device", required=True)
     sub.add_argument("--count", type=int, required=True)
     sub.add_argument("--value", type=lambda value: int(value, 0), required=True)
-    sub.add_argument("--reset", action="store_true", help="Reset the tested bits OFF after a successful write.")
+    sub.add_argument(
+        "--reset",
+        action="store_true",
+        help="Reset the tested bits OFF after a successful write.",
+    )
     sub.set_defaults(func=run_write_random_bits)
 
     sub = subparsers.add_parser("read-random-ext")
@@ -1168,7 +1241,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--device", required=True)
     sub.add_argument("--count", type=int, required=True)
     sub.add_argument("--value", type=lambda value: int(value, 0), required=True)
-    sub.add_argument("--reset", action="store_true", help="Reset the tested bits OFF after a successful write.")
+    sub.add_argument(
+        "--reset",
+        action="store_true",
+        help="Reset the tested bits OFF after a successful write.",
+    )
     sub.set_defaults(func=run_write_random_bits_ext)
 
     sub = subparsers.add_parser("register-monitor-ext")
@@ -1206,7 +1283,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--bit-device")
     sub.add_argument("--bit-points", type=int, default=0)
     sub.add_argument("--bit-value", type=lambda value: int(value, 0), default=0)
-    sub.add_argument("--reset-bits", action="store_true", help="Reset the tested bit block OFF after a successful write.")
+    sub.add_argument(
+        "--reset-bits",
+        action="store_true",
+        help="Reset the tested bit block OFF after a successful write.",
+    )
     sub.set_defaults(func=run_write_block)
 
     sub = subparsers.add_parser("type-name")

@@ -33,6 +33,25 @@ One run writes two stable files under `evidence/unit-investigations/plans/result
 | `{plan_name}.json` | Per-item outcome: boundary values with end codes, route/family tables, errors, waivers |
 | `{plan_name}.md` | Generated human-readable summary of the JSON. Do not edit by hand |
 
+Each completed response is recorded under the item's `response_associations` with the validated
+frame, 4E serial when applicable, route bytes, retry number, and request sequence. Standalone raw
+probe JSON uses the same field so saved evidence can be audited against the request identity.
+
+Word verification records the random or configured value, the decoded readback, and a separate
+`readback_verified` result. A successful write end code proves only that the PLC accepted the
+request. Existing result rows that contain only `end_codes` are retained as historical evidence,
+but they are explicitly rendered as `legacy end-code-only evidence` and do not prove that the
+written value was read back. Rerun that plan before using the row as value-verification evidence.
+Before transmission, the runner atomically writes the selected numeric value to the same result
+directory as `{plan_name}.checkpoint.json`. A completed item carries that value into
+`results.json`; the checkpoint is removed only after the final JSON and Markdown are durable.
+
+Bit verification records the ON check and OFF reset independently. Once an ON write is accepted,
+the runner attempts OFF on an independent connection even if the ON readback fails, and follows a
+successful reset with an OFF readback. A reset failure makes the item and the run fail visibly.
+If the operator interrupts after ON acceptance, the runner finishes the best-effort reset, writes
+the primary cancellation and reset result, stops before the next item, and exits with code `130`.
+
 Console shows `[n/total] item_id` progress and each boundary attempt (`count=N -> end_code`), so a stall is always visible without retaining a separate attempt log.
 
 To refresh summaries from existing JSON files without PLC communication:
@@ -64,7 +83,7 @@ Each `boundary_*` item ends in one of:
 - `{"status": "fail", "first_fail": 1, "fail_end": "XXXX"}` — the feature/route failed at 1 point (family/route evidence, not a limit).
 - `{"status": "error", "at_count": N}` — communication error even after one retry.
 
-Bit write probes reset the tested bits OFF after each successful attempt. Numeric write values are test values and are not restored.
+Bit write probes reset the tested bits OFF after each accepted ON write. Numeric write values are random by default, are recorded in the result, and are not restored.
 
 ## Writing A Plan For A New Unit
 

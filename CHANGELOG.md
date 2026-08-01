@@ -16,6 +16,15 @@ This repository publishes canonical profile data consumed by implementation repo
 
 ### Changed
 
+- Tooling: Raw 3E/4E probes now reject mismatched response routes and 4E serials, and recorded
+  evidence includes the matched frame, serial, and route identity.
+- Tooling: Unit write probes now use recorded random numeric values, require exact value
+  readback, distinguish write acceptance from verification, and always make an independent OFF
+  reset attempt after an accepted bit-ON write. Historical end-code-only rows are rendered as
+  unverified rather than silently treated as value-verification evidence.
+- Tooling: Numeric write values are checkpointed before transmission. An operator interruption
+  after an accepted bit-ON write now persists the primary cancellation and independent OFF reset
+  result, stops later live items, and exits with code 130.
 - Tooling: The downstream rollout audit now derives the immutable source tag from the effective
   literal `$Ref` fallback in all five update scripts, requires an exact local tag, and compares that
   tag's canonical profile JSON text with the working canonical file, Node.js runtime copy, and all
