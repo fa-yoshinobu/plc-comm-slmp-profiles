@@ -14,6 +14,14 @@ This repository publishes canonical profile data consumed by implementation repo
 
 ## [Unreleased]
 
+### Changed
+
+- Tooling: The downstream rollout audit now derives the immutable source tag from the effective
+  literal `$Ref` fallback in all five update scripts, requires an exact local tag, and compares that
+  tag's canonical profile JSON text with the working canonical file, Node.js runtime copy, and all
+  downstream fixtures using strict UTF-8 and CRLF-to-LF normalization only. The audit contains no
+  separate current-version constant; GitHub Releases remains authoritative for published versions.
+
 ## [2.1.0] - 2026-07-14
 
 ### Added

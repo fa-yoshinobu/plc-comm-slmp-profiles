@@ -25,8 +25,6 @@ UNIT_PROFILES = {
     "melsec:lcpu:lj71e71-100": "melsec:lcpu",
 }
 
-PINNED_PROFILES_REF = "v2.0.0"
-
 PROFILE_DOCS = {
     "plc-comm-slmp-dotnet": Path("docsrc/user/PROFILES.md"),
     "plc-comm-slmp-python": Path("docsrc/user/PROFILES.md"),
@@ -53,6 +51,14 @@ UPDATE_SCRIPTS = {
     "plc-comm-slmp-cpp-minimal": Path("scripts/update_slmp_profile_jsons.ps1"),
 }
 
+RUNTIME_TARGETS = {
+    "node-red-contrib-plc-comm-slmp": Path(
+        "lib/slmp/capability/slmp_ethernet_profiles.json"
+    ),
+}
+
+TAGGED_CAPABILITY_PATH = "capability/slmp_ethernet_profiles.json"
+
 
 @dataclass
 class Audit:
@@ -70,11 +76,269 @@ class Audit:
 
 
 def read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return path.read_bytes().decode("utf-8")
 
 
 def read_json(path: Path) -> dict:
     return json.loads(read_text(path))
+
+
+class RolloutRefError(ValueError):
+    """Raised when a downstream script has no unique literal rollout default."""
+
+
+def normalize_distribution_text(text: str) -> str:
+    """Apply exactly the newline normalization used by downstream update scripts."""
+
+    return text.replace("\r\n", "\n")
+
+
+def _strip_powershell_comments(text: str) -> str:
+    """Remove PowerShell comments while preserving quoted text and line structure."""
+
+    output: list[str] = []
+    index = 0
+    quote: str | None = None
+    line_comment = False
+    block_comment = False
+    while index < len(text):
+        char = text[index]
+        next_char = text[index + 1] if index + 1 < len(text) else ""
+        if line_comment:
+            if char in "\r\n":
+                line_comment = False
+                output.append(char)
+            else:
+                output.append(" ")
+            index += 1
+            continue
+        if block_comment:
+            if char == "#" and next_char == ">":
+                output.extend("  ")
+                block_comment = False
+                index += 2
+            else:
+                output.append(char if char in "\r\n" else " ")
+                index += 1
+            continue
+        if quote is not None:
+            output.append(char)
+            if quote == '"' and char == "`" and next_char:
+                output.append(next_char)
+                index += 2
+                continue
+            if char == quote:
+                if quote == "'" and next_char == "'":
+                    output.append(next_char)
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if char == "<" and next_char == "#":
+            output.extend("  ")
+            block_comment = True
+            index += 2
+            continue
+        if char == "#":
+            output.append(" ")
+            line_comment = True
+            index += 1
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        output.append(char)
+        index += 1
+    return "".join(output)
+
+
+def _extract_braced_block(text: str, opening_brace: int) -> tuple[str, int]:
+    depth = 0
+    quote: str | None = None
+    index = opening_brace
+    while index < len(text):
+        char = text[index]
+        next_char = text[index + 1] if index + 1 < len(text) else ""
+        if quote is not None:
+            if quote == '"' and char == "`" and next_char:
+                index += 2
+                continue
+            if char == quote:
+                if quote == "'" and next_char == "'":
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[opening_brace + 1 : index], index + 1
+        index += 1
+    raise RolloutRefError("malformed $Ref fallback: missing closing brace")
+
+
+def validate_tag_syntax(tag: str) -> None:
+    if not tag or tag.strip() != tag:
+        raise RolloutRefError("rollout ref must be a non-empty tag literal")
+    completed = subprocess.run(
+        ["git", "check-ref-format", f"refs/tags/{tag}"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        raise RolloutRefError(f"invalid Git tag syntax: {tag!r}")
+
+
+def extract_effective_default_ref(script_text: str, repo: str) -> str:
+    """Extract the one literal fallback used after param/environment resolution."""
+
+    cleaned = _strip_powershell_comments(script_text)
+    fallback_pattern = re.compile(
+        r"\bif\s*\(\s*\[string\]\s*::\s*IsNullOrWhiteSpace\s*\(\s*\$Ref\s*\)\s*\)",
+        flags=re.IGNORECASE,
+    )
+    candidates: list[str] = []
+    malformed: list[str] = []
+    for match in fallback_pattern.finditer(cleaned):
+        cursor = match.end()
+        while cursor < len(cleaned) and cleaned[cursor].isspace():
+            cursor += 1
+        if cursor >= len(cleaned) or cleaned[cursor] != "{":
+            malformed.append("missing opening brace")
+            continue
+        try:
+            body, _ = _extract_braced_block(cleaned, cursor)
+        except RolloutRefError as exc:
+            malformed.append(str(exc))
+            continue
+        assignment = re.fullmatch(
+            r"\s*\$Ref\s*=\s*(?:\"([^\"\r\n]*)\"|'([^'\r\n]*)')\s*;?\s*",
+            body,
+            flags=re.IGNORECASE,
+        )
+        if assignment is None:
+            malformed.append("fallback must contain exactly one literal $Ref assignment")
+            continue
+        candidates.append(
+            assignment.group(1)
+            if assignment.group(1) is not None
+            else assignment.group(2)
+        )
+
+    if malformed:
+        raise RolloutRefError(f"{repo}: malformed $Ref fallback: {'; '.join(malformed)}")
+    if not candidates:
+        raise RolloutRefError(f"{repo}: no literal effective default $Ref fallback found")
+    if len(candidates) != 1:
+        raise RolloutRefError(f"{repo}: multiple effective default $Ref fallbacks found")
+    try:
+        validate_tag_syntax(candidates[0])
+    except RolloutRefError as exc:
+        raise RolloutRefError(f"{repo}: {exc}") from exc
+    return candidates[0]
+
+
+def read_tagged_capability(profiles_repo: Path, tag: str) -> str:
+    ref = f"refs/tags/{tag}"
+    verified = subprocess.run(
+        ["git", "show-ref", "--verify", "--quiet", ref],
+        cwd=profiles_repo,
+        check=False,
+    )
+    if verified.returncode != 0:
+        raise RolloutRefError(f"local tag does not exist: {ref}")
+    completed = subprocess.run(
+        ["git", "show", f"{ref}:{TAGGED_CAPABILITY_PATH}"],
+        cwd=profiles_repo,
+        check=False,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        diagnostic = completed.stderr.decode("utf-8", errors="replace").strip()
+        raise RolloutRefError(
+            f"{tag}: missing tagged {TAGGED_CAPABILITY_PATH}: {diagnostic}"
+        )
+    try:
+        text = completed.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise RolloutRefError(
+            f"{tag}:{TAGGED_CAPABILITY_PATH} is not strict UTF-8: {exc}"
+        ) from exc
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise RolloutRefError(
+            f"{tag}:{TAGGED_CAPABILITY_PATH} is not valid JSON: {exc}"
+        ) from exc
+    return text
+
+
+def compare_rollout_texts(reference_text: str, paths: list[Path]) -> list[str]:
+    expected = normalize_distribution_text(reference_text)
+    failures: list[str] = []
+    for path in paths:
+        if not path.is_file():
+            failures.append(f"missing rollout comparison file: {path}")
+            continue
+        try:
+            actual = normalize_distribution_text(read_text(path))
+        except UnicodeDecodeError as exc:
+            failures.append(f"rollout comparison file is not strict UTF-8: {path}: {exc}")
+            continue
+        if actual != expected:
+            failures.append(f"rollout content mismatch: {path}")
+    return failures
+
+
+def audit_rollout_ref_and_copies(
+    audit: Audit, source_root: Path, profiles_repo: Path
+) -> None:
+    extracted: dict[str, str] = {}
+    for repo, script in UPDATE_SCRIPTS.items():
+        path = source_root / repo / script
+        if not path.is_file():
+            audit.check(False, f"{repo}: missing update script {script}")
+            continue
+        try:
+            extracted[repo] = extract_effective_default_ref(read_text(path), repo)
+            audit.check(True, f"{repo}: rollout ref extracted")
+        except (UnicodeDecodeError, RolloutRefError) as exc:
+            audit.check(False, str(exc))
+
+    if len(extracted) != len(UPDATE_SCRIPTS):
+        return
+    unique_refs = set(extracted.values())
+    ref_listing = ", ".join(f"{repo}={ref}" for repo, ref in extracted.items())
+    if len(unique_refs) != 1:
+        audit.check(False, f"downstream rollout refs differ: {ref_listing}")
+        return
+    audit.check(True, f"downstream rollout refs agree: {ref_listing}")
+    shared_ref = next(iter(unique_refs))
+
+    try:
+        tagged_text = read_tagged_capability(profiles_repo, shared_ref)
+        audit.check(True, f"rollout source is local tag refs/tags/{shared_ref}")
+    except RolloutRefError as exc:
+        audit.check(False, str(exc))
+        return
+
+    comparison_paths = [profiles_repo / TAGGED_CAPABILITY_PATH]
+    comparison_paths.extend(source_root / repo / path for repo, path in RUNTIME_TARGETS.items())
+    comparison_paths.extend(source_root / repo / path for repo, path in FIXTURES.items())
+    failures = compare_rollout_texts(tagged_text, comparison_paths)
+    for path in comparison_paths:
+        path_text = str(path)
+        path_failures = [failure for failure in failures if path_text in failure]
+        audit.check(
+            not path_failures,
+            path_failures[0] if path_failures else f"rollout copy matches tag: {path}",
+        )
 
 
 def audit_profile_json(audit: Audit, profiles_repo: Path) -> None:
@@ -177,19 +441,6 @@ def audit_downstream_fixture(
         audit.check(
             profile.get("compat") == expected_compat,
             f"{repo}: {profile_id} fixture compat mismatch",
-        )
-
-
-def audit_update_script(
-    audit: Audit, source_root: Path, repo: str, script: Path
-) -> None:
-    path = source_root / repo / script
-    audit.check(path.is_file(), f"{repo}: missing update script {script}")
-    if path.is_file():
-        text = read_text(path)
-        audit.check(
-            f'$Ref = "{PINNED_PROFILES_REF}"' in text,
-            f"{repo}: update script default ref must pin published profile tag {PINNED_PROFILES_REF}",
         )
 
 
@@ -365,10 +616,9 @@ def main() -> int:
     audit_profile_json(audit, profiles_repo)
     audit_profile_definition_files(audit, profiles_repo)
     audit_downstream_tools(audit, profiles_repo)
+    audit_rollout_ref_and_copies(audit, source_root, profiles_repo)
     for repo, fixture in FIXTURES.items():
         audit_downstream_fixture(audit, source_root, repo, fixture)
-    for repo, script in UPDATE_SCRIPTS.items():
-        audit_update_script(audit, source_root, repo, script)
     for repo, doc in PROFILE_DOCS.items():
         audit_profile_doc(audit, source_root, repo, doc)
     audit_node_red_options(audit, source_root)

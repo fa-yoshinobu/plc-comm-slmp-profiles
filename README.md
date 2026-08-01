@@ -94,6 +94,19 @@ python tools/generate_unit_probe_summaries.py
 
 Run the relevant generator after changing its Markdown source. Run the table generator after either JSON file changes.
 
+To verify a complete local downstream rollout without contacting a PLC:
+
+```powershell
+python tools/audit_unit_profile_rollout.py
+```
+
+The audit derives the immutable source tag from the one effective literal `$Ref` fallback in each
+of the five downstream update scripts. All scripts must select the same exact local tag. The tagged
+canonical JSON must then match the working canonical file, the Node.js runtime copy, and all five
+downstream fixtures as strict UTF-8 text, with only CRLF normalized to LF. The extracted tag is the
+maintenance scripts' distribution source; it is not a duplicated current-release display. Use
+GitHub Releases as the authority for the current published version.
+
 To probe a live PLC directly (single raw SLMP requests, one JSON line per call):
 
 ```powershell
