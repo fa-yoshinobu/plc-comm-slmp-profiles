@@ -7,7 +7,9 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/iq-r_r120pcpu_builtin.json |
+| Plan SHA-256 | 98A0CE771A72C2D672327A62CDAA5A9063C76EA37BDABA53A261A17D9C3FC240 |
 | Result JSON | evidence/unit-investigations/plans/results/iq-r_r120pcpu_builtin.json |
+| Canonical profile ID | melsec:iq-r |
 | Profile | melsec:iq-r |
 | Frame | 4E |
 | Compatibility | iQ-R |
@@ -15,6 +17,7 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 37/37 |
 | Waived | none |
 | Errors | none |
+| Numeric write values SHA-256 | C6CC1ECAFA3DE2EF3F82F6A893521BD9BE77F03CDE3490289454970CFB2C9412 |
 
 ## Core Items
 
@@ -23,12 +26,12 @@ This is a generated human-readable view of the canonical result JSON.
 | type_name | type_name |  | text=R120PCPU; end=0000 |
 | direct_read_word | read_word | D0 | end=0000 |
 | direct_read_bit | read_bit | M0 | end=0000 |
-| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; readback=unverified (legacy end-code-only evidence) |
-| direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000 |
+| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; value=39569; readback=verified |
+| direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000; on=verified; reset-off=verified |
 | monitor_execute | monitor_execute | D1000 | ends=0000,0000 |
 | block_read | block_read |  | end=0000 |
 | block_write | block_write |  | end=0000 |
-| write_policy_s | write_bit_verify | S2 | ends=4030 |
+| write_policy_s | write_bit_verify | S2 | ends=4030; on=failed; reset-off=verified |
 
 ## Boundaries
 

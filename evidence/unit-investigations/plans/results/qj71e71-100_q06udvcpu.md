@@ -7,28 +7,32 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/qj71e71-100_q06udvcpu.json |
+| Plan SHA-256 | AD8C00D25AB2A5DE9D2A38A2DD2172963AC6A44F0F43F188B6021ADECF21C9E1 |
 | Result JSON | evidence/unit-investigations/plans/results/qj71e71-100_q06udvcpu.json |
-| Profile | melsec:qnudv |
+| Canonical profile ID | melsec:qnudv:qj71e71-100 |
+| Profile | melsec:qnudv:qj71e71-100 |
 | Frame | 4E |
 | Compatibility | Q/L |
 | Target | 192.168.250.100:1025 |
 | Items | 28/28 |
 | Waived | none |
 | Errors | none |
+| Batch abort | none |
+| Numeric write values SHA-256 | 479277FA4CDF608EB93418584F7A137848700C239576E43D3D8152DAE38B9DCE |
 
 ## Core Items
 
 | ID | Type | Target | Result |
 | --- | --- | --- | --- |
-| type_name | type_name |  | end=0000 |
 | direct_read_word | read_word | D0 | end=0000 |
+| type_name | type_name |  | text=Q06UDVCPU; end=0000 |
 | direct_read_bit | read_bit | M0 | end=0000 |
-| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; readback=unverified (legacy end-code-only evidence) |
-| direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000 |
+| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; value=6127; readback=verified |
+| direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000; on=verified; reset-off=verified |
 | monitor_execute | monitor_execute | D1000 | ends=0000,0000 |
 | block_read | block_read |  | end=0000 |
 | block_write | block_write |  | end=0000 |
-| write_policy_s | write_bit_verify | S2 | ends=0000,0000,0000,0000 |
+| write_policy_s | write_bit_verify | S2 | ends=0000,0000,0000,0000; on=verified; reset-off=verified |
 
 ## Boundaries
 
@@ -69,40 +73,40 @@ This is a generated human-readable view of the canonical result JSON.
 
 | Family | Device | Access | End code | Note |
 | --- | --- | --- | --- | --- |
-| X |  |  | 0000 | legacy result shape |
-| Y |  |  | 0000 | legacy result shape |
-| M |  |  | 0000 | legacy result shape |
-| L |  |  | 0000 | legacy result shape |
-| F |  |  | 0000 | legacy result shape |
-| V |  |  | 0000 | legacy result shape |
-| B |  |  | 0000 | legacy result shape |
-| S |  |  | 0000 | legacy result shape |
-| SB |  |  | 0000 | legacy result shape |
-| SM |  |  | 0000 | legacy result shape |
-| D |  |  | 0000 | legacy result shape |
-| W |  |  | 0000 | legacy result shape |
-| SW |  |  | 0000 | legacy result shape |
-| R |  |  | 0000 | legacy result shape |
-| ZR |  |  | 0000 | legacy result shape |
-| RD |  |  | C05B | legacy result shape |
-| Z |  |  | 0000 | legacy result shape |
-| SD |  |  | 0000 | legacy result shape |
-| TS |  |  | 0000 | legacy result shape |
-| TC |  |  | 0000 | legacy result shape |
-| TN |  |  | 0000 | legacy result shape |
-| STS |  |  | 0000 | legacy result shape |
-| STC |  |  | 0000 | legacy result shape |
-| STN |  |  | 0000 | legacy result shape |
-| CS |  |  | 0000 | legacy result shape |
-| CC |  |  | 0000 | legacy result shape |
-| CN |  |  | 0000 | legacy result shape |
-| LTS |  |  | C05B | legacy result shape |
-| LTC |  |  | C05B | legacy result shape |
-| LTN |  |  | C05B | legacy result shape |
-| LSTS |  |  | C05B | legacy result shape |
-| LSTC |  |  | C05B | legacy result shape |
-| LSTN |  |  | C05B | legacy result shape |
-| LCS |  |  | C05B | legacy result shape |
-| LCC |  |  | C05B | legacy result shape |
-| LCN |  |  | C05B | legacy result shape |
-| LZ |  |  | C05B | legacy result shape |
+| X | X0 | bit | 0000 |  |
+| Y | Y0 | bit | 0000 |  |
+| M | M0 | bit | 0000 |  |
+| L | L0 | bit | 0000 |  |
+| F | F0 | bit | 0000 |  |
+| V | V0 | bit | 0000 |  |
+| B | B0 | bit | 0000 |  |
+| S | S0 | bit | 0000 |  |
+| SB | SB0 | bit | 0000 |  |
+| SM | SM0 | bit | 0000 |  |
+| D | D0 | word | 0000 |  |
+| W | W0 | word | 0000 |  |
+| SW | SW0 | word | 0000 |  |
+| R | R0 | word | 0000 |  |
+| ZR | ZR0 | word | 0000 |  |
+| RD | RD0 | word | C05B |  |
+| Z | Z0 | word | 0000 |  |
+| SD | SD0 | word | 0000 |  |
+| TS | TS0 | bit | 0000 |  |
+| TC | TC0 | bit | 0000 |  |
+| TN | TN0 | word | 0000 |  |
+| STS | STS0 | bit | 0000 |  |
+| STC | STC0 | bit | 0000 |  |
+| STN | STN0 | word | 0000 |  |
+| CS | CS0 | bit | 0000 |  |
+| CC | CC0 | bit | 0000 |  |
+| CN | CN0 | word | 0000 |  |
+| LTN | LTN0 | word4 | C05B | intended long route: one 4-word unit; LTS/LTC decode from it |
+| LSTN | LSTN0 | word4 | C05B | intended long route: one 4-word unit; LSTS/LSTC decode from it |
+| LCN | LCN0 | dword_random | C05B | intended long route: random dword read |
+| LCS | LCS0 | bit | C05B |  |
+| LCC | LCC0 | bit | C05B |  |
+| LTS | LTS0 | bit | C05B | raw device code probe |
+| LTC | LTC0 | bit | C05B | raw device code probe |
+| LSTS | LSTS0 | bit | C05B | raw device code probe |
+| LSTC | LSTC0 | bit | C05B | raw device code probe |
+| LZ | LZ0 | dword_random | C05B |  |

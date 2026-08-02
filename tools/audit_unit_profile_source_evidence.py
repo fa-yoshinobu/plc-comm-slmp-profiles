@@ -173,7 +173,13 @@ def check_unit_profile(audit: Audit, canonical: dict[str, Any], unit: UnitEviden
 
     check_common_result_health(audit, result, label)
     result_profile = result["profile"]
-    audit.check(result_profile.get("profile") == unit.base_profile, f"{label}: result base profile mismatch")
+    expected_result_profile = (
+        unit.canonical_profile if result.get("profile_id") else unit.base_profile
+    )
+    audit.check(
+        result_profile.get("profile") == expected_result_profile,
+        f"{label}: result profile identity mismatch",
+    )
     audit.check(result_profile.get("frame") == "4E", f"{label}: saved result must use 4E")
     audit.check(result_profile.get("compat") == "Q/L", f"{label}: saved result must use Q/L compatibility")
     audit.check(

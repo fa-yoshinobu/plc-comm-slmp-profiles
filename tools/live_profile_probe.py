@@ -99,12 +99,31 @@ class Response:
     route_hex: str
 
 
+class ResponseAssociationError(ValueError):
+    """A complete response header did not belong to the sent request."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        received_frame: str,
+        received_serial: int | None,
+        received_route_hex: str | None,
+    ) -> None:
+        super().__init__(message)
+        self.received_frame = received_frame
+        self.received_serial = received_serial
+        self.received_route_hex = received_route_hex
+
+
 def parse_u16_hex(value: str) -> int:
     text = value.strip()
     try:
         number = int(text[2:] if text.lower().startswith("0x") else text, 16)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected 16-bit hex value: {value!r}") from exc
+        raise argparse.ArgumentTypeError(
+            f"expected 16-bit hex value: {value!r}"
+        ) from exc
     if not 0 <= number <= 0xFFFF:
         raise argparse.ArgumentTypeError(f"expected 16-bit value: {value!r}")
     return number
@@ -150,7 +169,9 @@ def profile_context(profile: Profile) -> dict[str, Any]:
         "profile": profile.name,
         "frame": profile.frame,
         "compat": profile.compat,
-        "subcommands": {key: f"{value:04X}" for key, value in sorted(profile.subcommands.items())},
+        "subcommands": {
+            key: f"{value:04X}" for key, value in sorted(profile.subcommands.items())
+        },
     }
 
 
@@ -263,7 +284,10 @@ def pack_words(values: list[int]) -> bytes:
 
 
 def unpack_words(data: bytes, count: int) -> list[int]:
-    return [int.from_bytes(data[index : index + 2], "little") for index in range(0, min(len(data), count * 2), 2)]
+    return [
+        int.from_bytes(data[index : index + 2], "little")
+        for index in range(0, min(len(data), count * 2), 2)
+    ]
 
 
 def request_frame(
@@ -281,12 +305,23 @@ def request_frame(
 ) -> bytes:
     body = monitoring_timer.to_bytes(2, "little") + command.to_bytes(2, "little")
     body += subcommand.to_bytes(2, "little") + data
-    target = bytes([network & 0xFF, station & 0xFF]) + module_io.to_bytes(2, "little") + bytes([multidrop & 0xFF])
+    target = (
+        bytes([network & 0xFF, station & 0xFF])
+        + module_io.to_bytes(2, "little")
+        + bytes([multidrop & 0xFF])
+    )
     frame = profile.frame.strip().upper()
     if frame == "3E":
         return b"\x50\x00" + target + len(body).to_bytes(2, "little") + body
     if frame == "4E":
-        return b"\x54\x00" + (serial & 0xFFFF).to_bytes(2, "little") + b"\x00\x00" + target + len(body).to_bytes(2, "little") + body
+        return (
+            b"\x54\x00"
+            + (serial & 0xFFFF).to_bytes(2, "little")
+            + b"\x00\x00"
+            + target
+            + len(body).to_bytes(2, "little")
+            + body
+        )
     raise ValueError(f"unsupported frame: {profile.frame}")
 
 
@@ -301,17 +336,29 @@ def recv_exact(sock: socket.socket, size: int) -> bytes:
 
 
 def send_request(sock: socket.socket, profile: Profile, frame: bytes) -> Response:
-    note(f"request sent ({len(frame)} bytes); waiting for response (timeout {sock.gettimeout()}s)")
+    note(
+        f"request sent ({len(frame)} bytes); waiting for response (timeout {sock.gettimeout()}s)"
+    )
     sock.sendall(frame)
     frame_name = profile.frame.strip().upper()
     if frame_name == "3E":
         head = recv_exact(sock, 9)
         if head[:2] != b"\xd0\x00":
             sock.close()
-            raise ValueError(f"unexpected 3E response subheader: {head[:2].hex()}")
+            raise ResponseAssociationError(
+                f"unexpected 3E response subheader: {head[:2].hex()}",
+                received_frame=f"subheader:{head[:2].hex()}",
+                received_serial=None,
+                received_route_hex=head[2:7].hex(),
+            )
         if head[2:7] != frame[2:7]:
             sock.close()
-            raise ValueError(f"3E response route mismatch: expected {frame[2:7].hex()}, received {head[2:7].hex()}")
+            raise ResponseAssociationError(
+                f"3E response route mismatch: expected {frame[2:7].hex()}, received {head[2:7].hex()}",
+                received_frame="3E",
+                received_serial=None,
+                received_route_hex=head[2:7].hex(),
+            )
         length = int.from_bytes(head[7:9], "little")
         payload = recv_exact(sock, length)
         serial: int | None = None
@@ -320,13 +367,28 @@ def send_request(sock: socket.socket, profile: Profile, frame: bytes) -> Respons
         head = recv_exact(sock, 13)
         if head[:2] != b"\xd4\x00":
             sock.close()
-            raise ValueError(f"unexpected 4E response subheader: {head[:2].hex()}")
+            raise ResponseAssociationError(
+                f"unexpected 4E response subheader: {head[:2].hex()}",
+                received_frame=f"subheader:{head[:2].hex()}",
+                received_serial=int.from_bytes(head[2:4], "little"),
+                received_route_hex=head[6:11].hex(),
+            )
         if head[2:4] != frame[2:4]:
             sock.close()
-            raise ValueError(f"4E response serial mismatch: expected {frame[2:4].hex()}, received {head[2:4].hex()}")
+            raise ResponseAssociationError(
+                f"4E response serial mismatch: expected {frame[2:4].hex()}, received {head[2:4].hex()}",
+                received_frame="4E",
+                received_serial=int.from_bytes(head[2:4], "little"),
+                received_route_hex=head[6:11].hex(),
+            )
         if head[6:11] != frame[6:11]:
             sock.close()
-            raise ValueError(f"4E response route mismatch: expected {frame[6:11].hex()}, received {head[6:11].hex()}")
+            raise ResponseAssociationError(
+                f"4E response route mismatch: expected {frame[6:11].hex()}, received {head[6:11].hex()}",
+                received_frame="4E",
+                received_serial=int.from_bytes(head[2:4], "little"),
+                received_route_hex=head[6:11].hex(),
+            )
         length = int.from_bytes(head[11:13], "little")
         payload = recv_exact(sock, length)
         serial = int.from_bytes(head[2:4], "little")
@@ -357,12 +419,20 @@ def open_socket(args: argparse.Namespace) -> socket.socket:
     return sock
 
 
-def device_payload(profile: Profile, device: str, points: int, data: bytes = b"") -> bytes:
+def device_payload(
+    profile: Profile, device: str, points: int, data: bytes = b""
+) -> bytes:
     return encode_device_spec(profile, device) + points.to_bytes(2, "little") + data
 
 
-def extended_device_payload(profile: Profile, device: str, points: int, data: bytes = b"") -> bytes:
-    return encode_extended_device_spec(profile, device) + points.to_bytes(2, "little") + data
+def extended_device_payload(
+    profile: Profile, device: str, points: int, data: bytes = b""
+) -> bytes:
+    return (
+        encode_extended_device_spec(profile, device)
+        + points.to_bytes(2, "little")
+        + data
+    )
 
 
 def response_identity(response: Response) -> dict[str, Any]:
@@ -382,7 +452,9 @@ def emit(result: dict[str, Any], *, responses: tuple[Response, ...] = ()) -> Non
     if responses:
         result = {
             **result,
-            "response_associations": [response_identity(response) for response in responses],
+            "response_associations": [
+                response_identity(response) for response in responses
+            ],
         }
     print(json.dumps(result, ensure_ascii=True, sort_keys=True))
 
@@ -411,7 +483,9 @@ def generated_plain_devices(template: str, count: int) -> list[str]:
     return [format_device(code, number + offset) for offset in range(count)]
 
 
-def random_read_payload(profile: Profile, word_devices: list[str], dword_devices: list[str]) -> bytes:
+def random_read_payload(
+    profile: Profile, word_devices: list[str], dword_devices: list[str]
+) -> bytes:
     payload = bytearray([len(word_devices), len(dword_devices)])
     for device in word_devices:
         payload += encode_device_spec(profile, device)
@@ -420,7 +494,9 @@ def random_read_payload(profile: Profile, word_devices: list[str], dword_devices
     return bytes(payload)
 
 
-def random_read_ext_payload(profile: Profile, word_devices: list[str], dword_devices: list[str]) -> bytes:
+def random_read_ext_payload(
+    profile: Profile, word_devices: list[str], dword_devices: list[str]
+) -> bytes:
     payload = bytearray([len(word_devices), len(dword_devices)])
     for device in word_devices:
         payload += encode_extended_device_spec(profile, device)
@@ -465,8 +541,18 @@ def random_write_words_ext_payload(
     return bytes(payload)
 
 
-def random_write_bits_payload(profile: Profile, devices: list[str], value: bool) -> bytes:
-    bit_data = b"\x01\x00" if value and not uses_ql_device_format(profile) else b"\x01" if value else b"\x00\x00" if not uses_ql_device_format(profile) else b"\x00"
+def random_write_bits_payload(
+    profile: Profile, devices: list[str], value: bool
+) -> bytes:
+    bit_data = (
+        b"\x01\x00"
+        if value and not uses_ql_device_format(profile)
+        else b"\x01"
+        if value
+        else b"\x00\x00"
+        if not uses_ql_device_format(profile)
+        else b"\x00"
+    )
     payload = bytearray([len(devices)])
     for device in devices:
         payload += encode_device_spec(profile, device)
@@ -474,8 +560,18 @@ def random_write_bits_payload(profile: Profile, devices: list[str], value: bool)
     return bytes(payload)
 
 
-def random_write_bits_ext_payload(profile: Profile, devices: list[str], value: bool) -> bytes:
-    bit_data = b"\x01\x00" if value and not uses_ql_device_format(profile) else b"\x01" if value else b"\x00\x00" if not uses_ql_device_format(profile) else b"\x00"
+def random_write_bits_ext_payload(
+    profile: Profile, devices: list[str], value: bool
+) -> bytes:
+    bit_data = (
+        b"\x01\x00"
+        if value and not uses_ql_device_format(profile)
+        else b"\x01"
+        if value
+        else b"\x00\x00"
+        if not uses_ql_device_format(profile)
+        else b"\x00"
+    )
     payload = bytearray([len(devices)])
     for device in devices:
         payload += encode_extended_device_spec(profile, device)
@@ -509,8 +605,14 @@ def block_access_payload(
 
 def run_read_random_ext(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_devices(args.word_device, args.word_count) if args.word_device else []
+    )
+    dword_devices = (
+        generated_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         frame = request_frame(
             profile,
@@ -540,8 +642,16 @@ def run_read_random_ext(args: argparse.Namespace) -> None:
 
 def run_read_random(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_plain_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_plain_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_plain_devices(args.word_device, args.word_count)
+        if args.word_device
+        else []
+    )
+    dword_devices = (
+        generated_plain_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         frame = request_frame(
             profile,
@@ -571,8 +681,16 @@ def run_read_random(args: argparse.Namespace) -> None:
 
 def run_write_random_words(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_plain_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_plain_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_plain_devices(args.word_device, args.word_count)
+        if args.word_device
+        else []
+    )
+    dword_devices = (
+        generated_plain_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         frame = request_frame(
             profile,
@@ -609,8 +727,14 @@ def run_write_random_words(args: argparse.Namespace) -> None:
 
 def run_write_random_words_ext(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_devices(args.word_device, args.word_count) if args.word_device else []
+    )
+    dword_devices = (
+        generated_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         frame = request_frame(
             profile,
@@ -687,7 +811,11 @@ def run_write_random_bits_ext(args: argparse.Namespace) -> None:
     }
     if reset_response is not None:
         result["reset_end"] = f"{reset_response.end_code:04X}"
-    emit(result, responses=(response,) + ((reset_response,) if reset_response is not None else ()))
+    emit(
+        result,
+        responses=(response,)
+        + ((reset_response,) if reset_response is not None else ()),
+    )
 
 
 def run_write_random_bits(args: argparse.Namespace) -> None:
@@ -732,13 +860,23 @@ def run_write_random_bits(args: argparse.Namespace) -> None:
     }
     if reset_response is not None:
         result["reset_end"] = f"{reset_response.end_code:04X}"
-    emit(result, responses=(response,) + ((reset_response,) if reset_response is not None else ()))
+    emit(
+        result,
+        responses=(response,)
+        + ((reset_response,) if reset_response is not None else ()),
+    )
 
 
 def run_register_monitor_ext(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_devices(args.word_device, args.word_count) if args.word_device else []
+    )
+    dword_devices = (
+        generated_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         frame = request_frame(
             profile,
@@ -768,8 +906,16 @@ def run_register_monitor_ext(args: argparse.Namespace) -> None:
 
 def run_register_monitor(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_plain_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_plain_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_plain_devices(args.word_device, args.word_count)
+        if args.word_device
+        else []
+    )
+    dword_devices = (
+        generated_plain_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         frame = request_frame(
             profile,
@@ -799,8 +945,16 @@ def run_register_monitor(args: argparse.Namespace) -> None:
 
 def run_monitor(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_devices = generated_plain_devices(args.word_device, args.word_count) if args.word_device else []
-    dword_devices = generated_plain_devices(args.dword_device, args.dword_count) if args.dword_device else []
+    word_devices = (
+        generated_plain_devices(args.word_device, args.word_count)
+        if args.word_device
+        else []
+    )
+    dword_devices = (
+        generated_plain_devices(args.dword_device, args.dword_count)
+        if args.dword_device
+        else []
+    )
     with open_socket(args) as sock:
         register_frame = request_frame(
             profile,
@@ -844,7 +998,8 @@ def run_monitor(args: argparse.Namespace) -> None:
         result["monitor_data_bytes"] = len(monitor_response.data)
     emit(
         result,
-        responses=(register_response,) + ((monitor_response,) if monitor_response is not None else ()),
+        responses=(register_response,)
+        + ((monitor_response,) if monitor_response is not None else ()),
     )
 
 
@@ -885,9 +1040,13 @@ def run_read_block(args: argparse.Namespace) -> None:
 
 def run_write_block(args: argparse.Namespace) -> None:
     profile = load_probe_profile(args)
-    word_data = pack_words([args.word_value] * args.word_points) if args.word_device else b""
+    word_data = (
+        pack_words([args.word_value] * args.word_points) if args.word_device else b""
+    )
     bit_word_value = 0xFFFF if bool(args.bit_value) else 0x0000
-    bit_data = pack_words([bit_word_value] * args.bit_points) if args.bit_device else b""
+    bit_data = (
+        pack_words([bit_word_value] * args.bit_points) if args.bit_device else b""
+    )
     reset_response: Response | None = None
     with open_socket(args) as sock:
         frame = request_frame(
@@ -945,7 +1104,11 @@ def run_write_block(args: argparse.Namespace) -> None:
     }
     if reset_response is not None:
         result["reset_end"] = f"{reset_response.end_code:04X}"
-    emit(result, responses=(response,) + ((reset_response,) if reset_response is not None else ()))
+    emit(
+        result,
+        responses=(response,)
+        + ((reset_response,) if reset_response is not None else ()),
+    )
 
 
 def run_read(args: argparse.Namespace, *, bit: bool) -> None:
@@ -973,7 +1136,11 @@ def run_read(args: argparse.Namespace, *, bit: bool) -> None:
         "end_code": f"{response.end_code:04X}",
     }
     if response.end_code == 0:
-        result["values"] = unpack_bits(response.data, args.points) if bit else unpack_words(response.data, args.points)
+        result["values"] = (
+            unpack_bits(response.data, args.points)
+            if bit
+            else unpack_words(response.data, args.points)
+        )
     emit(result, responses=(response,))
 
 
@@ -1003,7 +1170,11 @@ def run_read_ext(args: argparse.Namespace, *, bit: bool) -> None:
         "data_bytes": len(response.data),
     }
     if response.end_code == 0:
-        result["values"] = unpack_bits(response.data, args.points) if bit else unpack_words(response.data, args.points)
+        result["values"] = (
+            unpack_bits(response.data, args.points)
+            if bit
+            else unpack_words(response.data, args.points)
+        )
     emit(result, responses=(response,))
 
 
@@ -1048,7 +1219,9 @@ def run_write(args: argparse.Namespace, *, bit: bool) -> None:
                 profile,
                 COMMAND_DEVICE_WRITE,
                 subcommand,
-                device_payload(profile, args.device, points, pack_bits([False] * points)),
+                device_payload(
+                    profile, args.device, points, pack_bits([False] * points)
+                ),
                 serial=3,
                 monitoring_timer=args.monitoring_timer,
                 network=args.network,
@@ -1080,7 +1253,11 @@ def run_write(args: argparse.Namespace, *, bit: bool) -> None:
         "read_end": f"{read_response.end_code:04X}",
     }
     if read_response.end_code == 0:
-        read_values = unpack_bits(read_response.data, points) if bit else unpack_words(read_response.data, points)
+        read_values = (
+            unpack_bits(read_response.data, points)
+            if bit
+            else unpack_words(read_response.data, points)
+        )
         result["read_count"] = len(read_values)
         if len(read_values) == 1:
             result["read_value"] = read_values[0]
@@ -1128,7 +1305,9 @@ def run_type_name(args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Raw SLMP live probe for profile evidence.")
+    parser = argparse.ArgumentParser(
+        description="Raw SLMP live probe for profile evidence."
+    )
     parser.add_argument("--host", default="192.168.250.100")
     parser.add_argument("--port", type=int, default=1025)
     parser.add_argument("--profile", required=True)
@@ -1166,7 +1345,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--station", type=lambda value: int(value, 0), default=0xFF)
     parser.add_argument("--module-io", type=lambda value: int(value, 0), default=0x03FF)
     parser.add_argument("--multidrop", type=lambda value: int(value, 0), default=0x00)
-    parser.add_argument("--monitoring-timer", type=lambda value: int(value, 0), default=0x0010)
+    parser.add_argument(
+        "--monitoring-timer", type=lambda value: int(value, 0), default=0x0010
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     for name, bit in (("read-bit", True), ("read-word", False)):

@@ -7,7 +7,9 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/iq-f_fx5u-32mr-ds_builtin.json |
+| Plan SHA-256 | 26CDFBC22932D811311AE5BE45E227BEB353E5D2325062A80F938493C8B547F3 |
 | Result JSON | evidence/unit-investigations/plans/results/iq-f_fx5u-32mr-ds_builtin.json |
+| Canonical profile ID | melsec:iq-f |
 | Profile | melsec:iq-f |
 | Frame | 3E |
 | Compatibility | Q/L |
@@ -15,6 +17,7 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 25/25 |
 | Waived | none |
 | Errors | none |
+| Numeric write values SHA-256 | 3188B784E9E2B5BB5354369C92F1074DB9ACE1C8FAB0A333DEBB6555B9F50452 |
 
 ## Core Items
 
@@ -23,12 +26,12 @@ This is a generated human-readable view of the canonical result JSON.
 | type_name | type_name |  | text=FX5U-32MR/DS; end=0000 |
 | direct_read_word | read_word | D0 | end=0000 |
 | direct_read_bit | read_bit | M0 | end=0000 |
-| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; readback=unverified (legacy end-code-only evidence) |
-| direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000 |
+| direct_write_word_verify | write_word_verify | D1000 | ends=0000,0000; value=17341; readback=verified |
+| direct_write_bit_verify | write_bit_verify | M1000 | ends=0000,0000,0000,0000; on=verified; reset-off=verified |
 | monitor_execute | monitor_execute | D1000 | ends=C059 |
 | block_read | block_read |  | end=0000 |
 | block_write | block_write |  | end=0000 |
-| write_policy_s | write_bit_verify | S2 | ends=0000,0000,0000,0000 |
+| write_policy_s | write_bit_verify | S2 | ends=0000,0000,0000,0000; on=verified; reset-off=verified |
 
 ## Boundaries
 
@@ -42,9 +45,9 @@ This is a generated human-readable view of the canonical result JSON.
 | boundary_random_write_word | boundary_random_write_word | D1000 | limit | 160 | 161 | C054 |
 | boundary_random_write_word_weighted | boundary_random_write_word_weighted | D1000 | limit | 137 | 138 | C054 |
 | boundary_random_write_bit | boundary_random_write_bit | M1000 | limit | 188 | 189 | C053 |
-| boundary_random_read_word_ext | boundary_random_read_word_ext | U1\G100 | fail |  | 1 | C060 |
-| boundary_random_write_word_ext | boundary_random_write_word_ext | U1\G100 | fail |  | 1 | C060 |
-| boundary_random_write_word_weighted_ext | boundary_random_write_word_weighted_ext | U1\G100 | fail |  | 1 | C060 |
+| boundary_random_read_word_ext | boundary_random_read_word_ext | U1\G100 | limit | 96 | 97 | C054 |
+| boundary_random_write_word_ext | boundary_random_write_word_ext | U1\G100 | limit | 80 | 81 | C054 |
+| boundary_random_write_word_weighted_ext | boundary_random_write_word_weighted_ext | U1\G100 | limit | 68 | 69 | C054 |
 | boundary_random_write_bit_ext | boundary_random_write_bit_ext | M1000 | limit | 94 | 95 | C053 |
 | boundary_monitor_register | boundary_monitor_register | D0 | fail |  | 1 | C059 |
 | boundary_monitor_register_ext | boundary_monitor_register_ext | U1\G100 | fail |  | 1 | C059 |
@@ -59,7 +62,7 @@ This is a generated human-readable view of the canonical result JSON.
 | J\W | C05B |
 | J\SB | C05B |
 | J\SW | C05B |
-| U\G | C060 |
+| U\G | 0000 |
 | U3E0\HG | C05C |
 
 ## Device Families

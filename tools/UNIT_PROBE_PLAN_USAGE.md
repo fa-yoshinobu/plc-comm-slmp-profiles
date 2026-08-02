@@ -33,9 +33,17 @@ One run writes two stable files under `evidence/unit-investigations/plans/result
 | `{plan_name}.json` | Per-item outcome: boundary values with end codes, route/family tables, errors, waivers |
 | `{plan_name}.md` | Generated human-readable summary of the JSON. Do not edit by hand |
 
-Each completed response is recorded under the item's `response_associations` with the validated
-frame, 4E serial when applicable, route bytes, retry number, and request sequence. Standalone raw
-probe JSON uses the same field so saved evidence can be audited against the request identity.
+Every request attempt is appended under the item's and run's `response_associations`. Each record
+contains command/subcommand, global request sequence, retry, connection generation, expected and
+received frame/route/serial, exact matched PLC end code, association status, PLC-evidence status,
+and NG classification. Mismatch and no-response records retain a null end code. A
+mismatched response is retained as a non-PLC diagnostic even when a later retry succeeds; rows and
+errors are never replaced. Standalone raw probe JSON uses the same identity concepts.
+
+The canonical result also records the plan's exact `physical_target` CPU/unit, endpoint and request
+route, UTC start/finish, canonical `profile_id`, plan/tool/canonical-JSON digests, complete
+preapproved values, every association/reset/NG record, and expected/recorded item counts. A plan
+without explicit `physical_target.cpu` and `physical_target.unit` fails dry-run validation.
 
 Word verification records the random or configured value, the decoded readback, and a separate
 `readback_verified` result. A successful write end code proves only that the PLC accepted the
