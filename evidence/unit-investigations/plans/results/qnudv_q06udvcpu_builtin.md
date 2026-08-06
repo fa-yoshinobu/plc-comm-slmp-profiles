@@ -7,7 +7,9 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/qnudv_q06udvcpu_builtin.json |
+| Plan SHA-256 |  |
 | Result JSON | evidence/unit-investigations/plans/results/qnudv_q06udvcpu_builtin.json |
+| Canonical profile ID |  |
 | Profile | melsec:qnudv |
 | Frame | 3E |
 | Compatibility | Q/L |
@@ -15,6 +17,8 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 28/28 |
 | Waived | none |
 | Errors | none |
+| Batch abort | none |
+| Numeric write values SHA-256 |  |
 
 ## Core Items
 

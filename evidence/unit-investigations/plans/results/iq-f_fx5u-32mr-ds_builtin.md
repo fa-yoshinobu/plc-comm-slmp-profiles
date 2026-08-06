@@ -17,6 +17,7 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 25/25 |
 | Waived | none |
 | Errors | none |
+| Batch abort | none |
 | Numeric write values SHA-256 | 3188B784E9E2B5BB5354369C92F1074DB9ACE1C8FAB0A333DEBB6555B9F50452 |
 
 ## Core Items

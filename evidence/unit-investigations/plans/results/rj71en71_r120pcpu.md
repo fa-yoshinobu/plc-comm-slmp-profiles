@@ -7,7 +7,9 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/rj71en71_r120pcpu.json |
+| Plan SHA-256 |  |
 | Result JSON | evidence/unit-investigations/plans/results/rj71en71_r120pcpu.json |
+| Canonical profile ID |  |
 | Profile | melsec:iq-r |
 | Frame | 4E |
 | Compatibility | iQ-R |
@@ -15,6 +17,8 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 37/37 |
 | Waived | none |
 | Errors | none |
+| Batch abort | none |
+| Numeric write values SHA-256 |  |
 
 ## Core Items
 

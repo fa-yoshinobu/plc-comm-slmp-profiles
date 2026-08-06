@@ -7,7 +7,9 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/mx-r_rj71en71_mxr300-32.json |
+| Plan SHA-256 |  |
 | Result JSON | evidence/unit-investigations/plans/results/mx-r_rj71en71_mxr300-32.json |
+| Canonical profile ID |  |
 | Profile | melsec:mx-r |
 | Frame | 4E |
 | Compatibility | iQ-R |
@@ -15,6 +17,8 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 29/29 |
 | Waived | none |
 | Errors | none |
+| Batch abort | none |
+| Numeric write values SHA-256 |  |
 
 ## Core Items
 

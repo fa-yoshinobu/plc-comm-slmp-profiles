@@ -7,7 +7,9 @@ This is a generated human-readable view of the canonical result JSON.
 | Item | Value |
 | --- | --- |
 | Plan | evidence/unit-investigations/plans/iq-l_l16hcpu_builtin.json |
+| Plan SHA-256 |  |
 | Result JSON | evidence/unit-investigations/plans/results/iq-l_l16hcpu_builtin.json |
+| Canonical profile ID |  |
 | Profile | melsec:iq-l |
 | Frame | 4E |
 | Compatibility | iQ-R |
@@ -15,6 +17,8 @@ This is a generated human-readable view of the canonical result JSON.
 | Items | 29/29 |
 | Waived | none |
 | Errors | none |
+| Batch abort | none |
+| Numeric write values SHA-256 |  |
 
 ## Core Items
 

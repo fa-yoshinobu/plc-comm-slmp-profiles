@@ -14,6 +14,10 @@ This repository publishes canonical profile data consumed by implementation repo
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-08-07
+
+This patch release improves verification tooling, evidence handling, and maintainer documentation only. The canonical profile JSON, device-range definitions, schemas, and generated comparison tables are unchanged from `2.1.0`.
+
 ### Changed
 
 - Tooling: Raw 3E/4E probes now reject mismatched response routes and 4E serials, and recorded
@@ -25,6 +29,8 @@ This repository publishes canonical profile data consumed by implementation repo
 - Tooling: Numeric write values are checkpointed before transmission. An operator interruption
   after an accepted bit-ON write now persists the primary cancellation and independent OFF reset
   result, stops later live items, and exits with code 130.
+- Docs: Regenerated the human-readable unit-probe summaries so batch-abort status and available
+  evidence identity fields agree with the current result schema.
 - Tooling: The downstream rollout audit now derives the immutable source tag from the effective
   literal `$Ref` fallback in all five update scripts, requires an exact local tag, and compares that
   tag's canonical profile JSON text with the working canonical file, Node.js runtime copy, and all
