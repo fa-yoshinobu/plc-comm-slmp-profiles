@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Existing release tag version without the leading v"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            version="${{ inputs.version }}"
+            tag="v${version}"
+          else
+            tag="${GITHUB_REF_NAME}"
+            version="${tag#v}"
+          fi
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release version: ${version}"
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Check out release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.version.outputs.tag }}
+
+      - name: Verify exact release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_tag="$(git describe --tags --exact-match)"
+          test "${actual_tag}" = "${{ steps.version.outputs.tag }}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      # The same checks Validate runs on a pull request, so a tag cannot publish
+      # profile data that would not have passed review.
+      - run: python tools/generate_capability_profiles.py
+      - run: python tools/generate_device_range_rules.py
+      - run: python tools/generate_profile_tables.py
+      - run: python tools/generate_unit_probe_summaries.py
+      - run: python tools/validate_profiles.py
+      - run: python tools/audit_unit_profile_source_evidence.py
+      - run: |
+          for plan in evidence/unit-investigations/plans/*.json; do
+            python tools/run_unit_probe_plan.py --plan "$plan" --dry-run
+          done
+      - run: python -m unittest discover -s tools -p "test_*.py"
+      - name: Verify generated files match the tagged data
+        run: git diff --exit-code
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ steps.version.outputs.tag }}"
+          version="${{ steps.version.outputs.version }}"
+          header="## [${version}]"
+          if ! changelog_notes="$(
+            awk -v header="${header}" '
+              index($0, header) == 1 { capture = 1 }
+              capture && /^## \[/ && index($0, header) != 1 { exit }
+              capture { print }
+              END { if (!capture) exit 1 }
+            ' CHANGELOG.md
+          )"; then
+            echo "::error::CHANGELOG.md is missing release section ${header}."
+            exit 1
+          fi
+          test -n "${changelog_notes}"
+          title="SLMP Profiles ${tag}"
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            current_body="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body)"
+            if ! grep -Fq -- "${header}" <<<"${current_body}"; then
+              notes_file="${RUNNER_TEMP}/release-notes-${version}.md"
+              printf '%s\n\n%s\n' "${changelog_notes}" "${current_body}" > "${notes_file}"
+              gh release edit "${tag}" --repo "${GITHUB_REPOSITORY}" --title "${title}" --notes-file "${notes_file}"
+            fi
+          else
+            gh release create "${tag}" --repo "${GITHUB_REPOSITORY}" --title "${title}" --notes "${changelog_notes}" --generate-notes --verify-tag --draft
+          fi
